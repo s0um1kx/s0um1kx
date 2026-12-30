@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Build compact landscape-ready spinning-vinyl EP sleeve SVGs for s0um1kx.
+"""Build Spotify-synced spinning-vinyl EP sleeve SVGs for s0um1kx.
 
-Designed to sit cleanly on the left side of GitHub's profile README beside a
-borderless tracklist. Includes built-in transparent right gutter so adjacent
-Markdown text never hugs the spinning vinyl edge.
+Reads tracks from the public Spotify playlist embed JSON (no API keys needed),
+rotates tracks every 6 hours, dresses Lucky Star in a matching mood cover
+(starry / sunset / rainy / neon), and color-matches the peeking vinyl label.
 """
 
 from __future__ import annotations
@@ -13,22 +13,56 @@ import base64
 import datetime as dt
 import html
 import json
-import os
 import pathlib
 import re
+import time
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 
 ROOT = pathlib.Path(__file__).resolve().parent
-COVER_LIGHT = ROOT / "cover-light.jpg"
-COVER_DARK = ROOT / "cover-dark.jpg"
 OUT_LIGHT = ROOT / "sleeve-light.svg"
 OUT_DARK = ROOT / "sleeve-dark.svg"
 
 USERNAME = "s0um1kx"
-CATALOG = "EP 01"
+PLAYLIST_ID = "6seZ9zq4AxOSrE0v6riz3T"
+ROTATE_HOURS = 6
+
+# Exact tracks from Spotify playlist #1 used as offline fallback.
+FALLBACK_TRACKS: list[tuple[str, str]] = [
+    ("PUSH 2 START", "Tyla"),
+    ("Under The Influence", "Chris Brown"),
+    ("People", "Libianca"),
+    ("Suffer", "Bex"),
+    ("XOXO", "Bex"),
+    ("Passionfruit", "Drake"),
+    ("Counting Stars", "OneRepublic"),
+    ("Sure Thing", "Miguel"),
+    ("Escapism.", "RAYE, 070 Shake"),
+    ("Unforgettable", "French Montana, Swae Lee"),
+]
+
+MOOD_KEYWORDS: dict[str, tuple[str, ...]] = {
+    "starry": ("counting stars", "star", "sky", "moon", "clouds", "heaven"),
+    "rainy": ("people", "under the influence", "rain", "cry", "lonely", "hurt", "sad", "sleep", "blue"),
+    "neon": ("escapism", "suffer", "xoxo", "party", "club", "midnight", "dark", "neon", "rush"),
+    "sunset": ("passionfruit", "sure thing", "unforgettable", "push 2 start", "summer", "sun", "beach", "gold", "love"),
+}
+
+MOOD_COVERS: dict[str, dict[str, pathlib.Path]] = {
+    "starry": {"light": ROOT / "cover-light.jpg", "dark": ROOT / "cover-dark.jpg"},
+    "sunset": {"light": ROOT / "cover-sunset.jpg", "dark": ROOT / "cover-sunset.jpg"},
+    "rainy": {"light": ROOT / "cover-rainy.jpg", "dark": ROOT / "cover-rainy.jpg"},
+    "neon": {"light": ROOT / "cover-neon.jpg", "dark": ROOT / "cover-neon.jpg"},
+}
+
+MOOD_LABELS: dict[str, dict[str, str]] = {
+    "starry": {"bg": "#1D5EFF", "ring": "#9BCBFF", "dot": "#FF6B8B", "pulse": "#FF6B8B"},
+    "sunset": {"bg": "#F28C5A", "ring": "#FFE0C4", "dot": "#FFE066", "pulse": "#F28C5A"},
+    "rainy": {"bg": "#5A74A8", "ring": "#C5D5F2", "dot": "#A5E1FF", "pulse": "#7BA3E8"},
+    "neon": {"bg": "#E04A9B", "ring": "#A6F4FF", "dot": "#6EE7FF", "pulse": "#F062AB"},
+}
 
 THEMES = {
     "light": {
@@ -38,33 +72,21 @@ THEMES = {
         "shadow_op": "0.14",
         "meta_text": "#5D7396",
         "meta_strong": "#172B52",
-        "dot_active": "#FF567A",
-        "dot_idle": "#3B82F6",
         "disc_base": "#171D2B",
-        "disc_ring": "#252E42",
+        "disc_ring": "#263044",
         "disc_glint": "#FFFFFF",
-        "label_bg": "#1D5EFF",
-        "label_ring": "#8CC4FF",
-        "label_text": "#FFFFFF",
-        "label_accent": "#FF6B8B",
         "hole_bg": "#FFFFFF",
     },
     "dark": {
         "sleeve_bg": "#111B33",
         "sleeve_border": "#24355C",
         "shadow": "#000000",
-        "shadow_op": "0.48",
+        "shadow_op": "0.50",
         "meta_text": "#859BC2",
         "meta_strong": "#E6EEFF",
-        "dot_active": "#FF6B8B",
-        "dot_idle": "#6CB4FF",
         "disc_base": "#0A0E18",
-        "disc_ring": "#1D263B",
+        "disc_ring": "#1E273D",
         "disc_glint": "#A5C9FF",
-        "label_bg": "#FF5C7F",
-        "label_ring": "#FFD0DC",
-        "label_text": "#FFFFFF",
-        "label_accent": "#7AD4FF",
         "hole_bg": "#0D1117",
     },
 }
@@ -76,132 +98,79 @@ FONT_MONO = (
 
 
 @dataclass(frozen=True)
-class Pulse:
-    week_commits: int
-    pushed_today: bool
-    yymm: str
+class Selection:
+    title: str
+    artist: str
+    index: int  # 1-based
+    total: int
+    mood: str
     source: str
 
 
-def _http_request(
-    url: str,
-    *,
-    method: str = "GET",
-    headers: dict[str, str] | None = None,
-    body: bytes | None = None,
-) -> bytes:
-    req_headers = {"User-Agent": f"{USERNAME}-sleeve/1.0"}
-    if headers:
-        req_headers.update(headers)
-    req = urllib.request.Request(url, data=body, headers=req_headers, method=method)
+def _fetch_playlist_tracks(playlist_id: str) -> list[tuple[str, str]]:
+    url = f"https://open.spotify.com/embed/playlist/{playlist_id}"
+    req = urllib.request.Request(url, headers={"User-Agent": f"{USERNAME}-sleeve/1.0"})
     with urllib.request.urlopen(req, timeout=20) as resp:
-        return resp.read()
+        page = resp.read().decode("utf-8", errors="ignore")
+    m = re.search(r'<script id="__NEXT_DATA__" type="application/json">(.*?)</script>', page, re.S)
+    if not m:
+        raise ValueError("Spotify embed JSON not found.")
+    data = json.loads(m.group(1))
+    items = data["props"]["pageProps"]["state"]["data"]["entity"].get("trackList", [])
+    tracks = [
+        (str(it.get("title", "")).strip(), str(it.get("subtitle", "")).replace("\xa0", " ").strip())
+        for it in items
+        if it.get("title")
+    ]
+    if not tracks:
+        raise ValueError("Playlist returned zero tracks.")
+    return tracks
 
 
-def _from_days(days: list[tuple[dt.date, int]], source: str) -> Pulse:
-    today = dt.datetime.now(dt.timezone.utc).date()
-    by_date = {d: c for d, c in days}
-    week_commits = sum(by_date.get(today - dt.timedelta(days=i), 0) for i in range(7))
-    pushed_today = by_date.get(today, 0) > 0
-    return Pulse(
-        week_commits=week_commits,
-        pushed_today=pushed_today,
-        yymm=today.strftime("%y.%m"),
+def _classify_mood(title: str, artist: str) -> str:
+    hay = f"{title} {artist}".lower()
+    for mood, words in MOOD_KEYWORDS.items():
+        if any(re.search(rf"\b{re.escape(w)}\b", hay) for w in words):
+            return mood
+    return "starry"
+
+
+def _select_track(
+    *,
+    offline: bool,
+    track_override: int | None,
+    mood_override: str | None,
+) -> Selection:
+    source = "offline"
+    tracks = FALLBACK_TRACKS
+    if not offline:
+        try:
+            tracks = _fetch_playlist_tracks(PLAYLIST_ID)
+            source = "spotify-embed"
+        except (urllib.error.URLError, ValueError, KeyError, json.JSONDecodeError):
+            source = "fallback"
+
+    total = len(tracks)
+    if track_override is not None:
+        idx0 = (track_override - 1) % total
+    else:
+        slot = int(time.time()) // (ROTATE_HOURS * 3600)
+        idx0 = slot % total
+
+    title, artist = tracks[idx0]
+    mood = mood_override or _classify_mood(title, artist)
+    return Selection(
+        title=title,
+        artist=artist,
+        index=idx0 + 1,
+        total=total,
+        mood=mood,
         source=source,
     )
 
 
-def _fetch_graphql(username: str, token: str) -> list[tuple[dt.date, int]]:
-    query = """
-    query($login: String!) {
-      user(login: $login) {
-        contributionsCollection {
-          contributionCalendar {
-            weeks {
-              contributionDays {
-                date
-                contributionCount
-              }
-            }
-          }
-        }
-      }
-    }
-    """
-    payload = json.dumps({"query": query, "variables": {"login": username}}).encode("utf-8")
-    raw = _http_request(
-        "https://api.github.com/graphql",
-        method="POST",
-        headers={
-            "Authorization": f"Bearer {token}",
-            "Content-Type": "application/json",
-        },
-        body=payload,
-    )
-    data = json.loads(raw.decode("utf-8"))
-    weeks = (
-        data["data"]["user"]["contributionsCollection"]["contributionCalendar"]["weeks"]
-    )
-    return [
-        (dt.date.fromisoformat(item["date"]), int(item["contributionCount"]))
-        for week in weeks
-        for item in week["contributionDays"]
-    ]
-
-
-def _fetch_html(username: str) -> list[tuple[dt.date, int]]:
-    raw = _http_request(f"https://github.com/users/{username}/contributions")
-    text = raw.decode("utf-8", errors="ignore")
-
-    id_to_date = dict(
-        re.findall(r'data-date="(\d{4}-\d{2}-\d{2})"[^>]*id="([^"]+)"', text)
-    )
-    if not id_to_date:
-        id_to_date = {
-            cid: d
-            for cid, d in re.findall(
-                r'id="([^"]+)"[^>]*data-date="(\d{4}-\d{2}-\d{2})"', text
-            )
-        }
-    else:
-        id_to_date = {cid: d for d, cid in id_to_date.items()}
-
-    counts: dict[dt.date, int] = {}
-    for cid, tip in re.findall(r'<tool-tip[^>]*for="([^"]+)"[^>]*>([^<]+)</tool-tip>', text):
-        d_str = id_to_date.get(cid)
-        if not d_str:
-            continue
-        m = re.search(r"(\d+)\s+contribution", tip)
-        counts[dt.date.fromisoformat(d_str)] = int(m.group(1)) if m else 0
-
-    if not counts:
-        for d_str, cnt_str in re.findall(
-            r'data-date="(\d{4}-\d{2}-\d{2})"[^>]*data-count="(\d+)"', text
-        ):
-            counts[dt.date.fromisoformat(d_str)] = int(cnt_str)
-
-    if not counts:
-        raise ValueError("Could not parse contribution HTML.")
-
-    return sorted(counts.items())
-
-
-def gather_pulse(username: str, offline: bool) -> Pulse:
-    today = dt.datetime.now(dt.timezone.utc).date()
-    if offline:
-        return Pulse(week_commits=91, pushed_today=True, yymm=today.strftime("%y.%m"), source="offline")
-
-    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
-    if token:
-        try:
-            return _from_days(_fetch_graphql(username, token), "graphql")
-        except (urllib.error.URLError, ValueError, KeyError, json.JSONDecodeError):
-            pass
-
-    try:
-        return _from_days(_fetch_html(username), "html")
-    except (urllib.error.URLError, ValueError):
-        return Pulse(week_commits=91, pushed_today=True, yymm=today.strftime("%y.%m"), source="fallback")
+def _truncate(text: str, limit: int = 20) -> str:
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
 def _grooves(cx: float, cy: float, color: str) -> str:
@@ -212,19 +181,23 @@ def _grooves(cx: float, cy: float, color: str) -> str:
     )
 
 
-def render_svg(theme_name: str, cover_path: pathlib.Path, pulse: Pulse) -> str:
+def render_svg(theme_name: str, sel: Selection) -> str:
     t = THEMES[theme_name]
+    lbl = MOOD_LABELS[sel.mood]
+    cover_path = MOOD_COVERS[sel.mood][theme_name]
     img_b64 = base64.b64encode(cover_path.read_bytes()).decode("ascii")
-    dot_color = t["dot_active"] if pulse.pushed_today else t["dot_idle"]
-    status_label = f"{pulse.week_commits} BPM"
-    aria = html.escape(
-        f"s0um1kx Lucky Star {CATALOG} vinyl sleeve — {pulse.week_commits} commits this week"
-    )
-    # Sleeve occupies x=12..234 (222x238), disc peaks out cleanly to x=364,
-    # leaving transparent right gutter x=364..404 so adjacent text breathes.
-    disc_cx, disc_cy = 260, 129
 
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 404 260" width="404" height="260" role="img" aria-label="{aria}">
+    short_title = html.escape(_truncate(sel.title, 20))
+    counter = f"{sel.index:02d}/{sel.total:02d}"
+    aria = html.escape(
+        f"s0um1kx Lucky Star EP sleeve ({sel.mood}): {sel.title} by {sel.artist}, track {counter}"
+    )
+
+    # Sleeve spans x=12..234 (222x238). Disc sits at cx=198, r=104 so it peeks
+    # subtly 68px past the right edge (x=234..302), leaving 42px clean gutter.
+    disc_cx, disc_cy = 198, 129
+
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 344 260" width="344" height="260" role="img" aria-label="{aria}">
   <defs>
     <filter id="sleeve-shadow-{theme_name}" x="-18%" y="-14%" width="140%" height="140%">
       <feDropShadow dx="0" dy="6" stdDeviation="7" flood-color="{t["shadow"]}" flood-opacity="{t["shadow_op"]}"/>
@@ -252,13 +225,13 @@ def render_svg(theme_name: str, cover_path: pathlib.Path, pulse: Pulse) -> str:
       .meta {{
         font-size: 7.5px;
         font-weight: 600;
-        letter-spacing: 0.13em;
+        letter-spacing: 0.12em;
         fill: {t["meta_text"]};
       }}
       .meta-strong {{
-        font-size: 7.5px;
+        font-size: 7.4px;
         font-weight: 700;
-        letter-spacing: 0.13em;
+        letter-spacing: 0.06em;
         fill: {t["meta_strong"]};
       }}
       .disc-spin {{
@@ -283,16 +256,15 @@ def render_svg(theme_name: str, cover_path: pathlib.Path, pulse: Pulse) -> str:
     </style>
   </defs>
 
-  <!-- Slowly spinning vinyl disc peeking cleanly behind right edge -->
+  <!-- Subtle spinning vinyl disc tucked deeper under the sleeve -->
   <g filter="url(#disc-shadow-{theme_name})">
     <g class="disc-spin">
-      <circle cx="{disc_cx}" cy="{disc_cy}" r="105" fill="url(#vinyl-grad-{theme_name})"/>
+      <circle cx="{disc_cx}" cy="{disc_cy}" r="104" fill="url(#vinyl-grad-{theme_name})"/>
       {_grooves(disc_cx, disc_cy, t["disc_ring"])}
-      <circle cx="{disc_cx}" cy="{disc_cy}" r="105" fill="url(#sheen-{theme_name})"/>
-      <circle cx="{disc_cx}" cy="{disc_cy}" r="36" fill="{t["label_bg"]}"/>
-      <circle cx="{disc_cx}" cy="{disc_cy}" r="30.5" fill="none" stroke="{t["label_ring"]}" stroke-width="0.9" opacity="0.72"/>
-      <circle cx="{disc_cx + 16}" cy="{disc_cy}" r="3" fill="{t["label_accent"]}"/>
-      <circle cx="{disc_cx - 16}" cy="{disc_cy}" r="1.8" fill="{t["label_ring"]}" opacity="0.8"/>
+      <circle cx="{disc_cx}" cy="{disc_cy}" r="104" fill="url(#sheen-{theme_name})"/>
+      <circle cx="{disc_cx}" cy="{disc_cy}" r="36" fill="{lbl["bg"]}"/>
+      <circle cx="{disc_cx}" cy="{disc_cy}" r="30.5" fill="none" stroke="{lbl["ring"]}" stroke-width="0.9" opacity="0.72"/>
+      <circle cx="{disc_cx + 16}" cy="{disc_cy}" r="3" fill="{lbl["dot"]}"/>
       <circle cx="{disc_cx}" cy="{disc_cy}" r="4.2" fill="{t["hole_bg"]}"/>
     </g>
   </g>
@@ -304,38 +276,39 @@ def render_svg(theme_name: str, cover_path: pathlib.Path, pulse: Pulse) -> str:
 
   <!-- Top hairline catalog bar -->
   <text x="24" y="23" class="meta">SIDE A</text>
-  <text x="222" y="23" text-anchor="end" class="meta-strong">{USERNAME.upper()}</text>
+  <text x="222" y="23" text-anchor="end" class="meta">{USERNAME.upper()}</text>
 
-  <!-- Watercolor Lucky Star cover art -->
+  <!-- Mood-matched watercolor Lucky Star cover -->
   <g clip-path="url(#art-clip-{theme_name})">
     <image href="data:image/jpeg;base64,{img_b64}" x="24" y="29" width="198" height="198" preserveAspectRatio="xMidYMid slice"/>
   </g>
   <rect x="24" y="29" width="198" height="198" rx="3.5" fill="none" stroke="{t["sleeve_border"]}" stroke-width="0.8"/>
 
-  <!-- Bottom hairline catalog bar -->
-  <circle class="live-dot" cx="27.5" cy="237.5" r="2.6" fill="{dot_color}"/>
-  <text x="35" y="240" class="meta-strong">{status_label}</text>
-  <text x="222" y="240" text-anchor="end" class="meta">{CATALOG} &#183; {pulse.yymm}</text>
+  <!-- Bottom hairline track strip -->
+  <circle class="live-dot" cx="27.5" cy="237.5" r="2.5" fill="{lbl["pulse"]}"/>
+  <text x="34.5" y="240" class="meta-strong">&#9834; {short_title}</text>
+  <text x="222" y="240" text-anchor="end" class="meta">{counter}</text>
 </svg>
 """
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Build Lucky Star EP sleeve SVGs.")
-    parser.add_argument("--offline", action="store_true", help="Use sample stats without network fetch.")
-    parser.add_argument("--user", default=USERNAME, help="GitHub username.")
+    parser = argparse.ArgumentParser(description="Build Lucky Star EP sleeve SVGs synced to Spotify.")
+    parser.add_argument("--offline", action="store_true", help="Use bundled playlist fallback.")
+    parser.add_argument("--track", type=int, default=None, help="Force 1-based track index for previews.")
+    parser.add_argument("--mood", choices=sorted(MOOD_COVERS), default=None, help="Force mood cover.")
     args = parser.parse_args()
 
-    pulse = gather_pulse(args.user, args.offline)
-    light_svg = render_svg("light", COVER_LIGHT, pulse)
-    dark_svg = render_svg("dark", COVER_DARK, pulse)
+    sel = _select_track(offline=args.offline, track_override=args.track, mood_override=args.mood)
+    light_svg = render_svg("light", sel)
+    dark_svg = render_svg("dark", sel)
     ET.fromstring(light_svg)
     ET.fromstring(dark_svg)
     OUT_LIGHT.write_text(light_svg, encoding="utf-8")
     OUT_DARK.write_text(dark_svg, encoding="utf-8")
     print(
-        f"Built {OUT_LIGHT.name} ({len(light_svg)} bytes) and {OUT_DARK.name} ({len(dark_svg)} bytes) "
-        f"[source={pulse.source}, bpm={pulse.week_commits}, today={pulse.pushed_today}, cat={pulse.yymm}]"
+        f"Built {OUT_LIGHT.name} ({len(light_svg)} B) and {OUT_DARK.name} ({len(dark_svg)} B) "
+        f"[source={sel.source}, track={sel.index:02d}/{sel.total:02d} '{sel.title}' ({sel.artist}), mood={sel.mood}]"
     )
 
 

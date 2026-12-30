@@ -8,8 +8,7 @@ on:
     branches: [main]
     paths:
       - "sleeve/build.py"
-      - "sleeve/cover-light.jpg"
-      - "sleeve/cover-dark.jpg"
+      - "sleeve/cover-*.jpg"
       - ".github/workflows/sleeve.yml"
 
 permissions:
@@ -25,9 +24,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Rebuild EP sleeve SVGs
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
+      - name: Rebuild Spotify-synced EP sleeve SVGs
         run: python3 sleeve/build.py
 
       - name: Commit updated sleeves
@@ -39,5 +36,5 @@ jobs:
             echo "No changes to commit."
             exit 0
           fi
-          git commit -m "sync sleeve bpm"
+          git commit -m "rotate sleeve track"
           git push
