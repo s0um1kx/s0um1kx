@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 360" width="540" height="360" role="img" aria-label="s0um1kx Lucky Star EP 01 vinyl sleeve — 89 commits this week">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 360" width="540" height="360" role="img" aria-label="s0um1kx Lucky Star EP 01 vinyl sleeve — 91 commits this week">
   <defs>
     <filter id="sleeve-shadow-dark" x="-18%" y="-14%" width="140%" height="140%">
       <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000000" flood-opacity="0.48"/>
@@ -103,6 +103,6 @@
 
   <!-- Bottom hairline catalog bar -->
   <circle class="live-dot" cx="68" cy="331" r="3" fill="#FF6B8B"/>
-  <text x="77" y="334" class="meta-strong">89 BPM</text>
+  <text x="77" y="334" class="meta-strong">91 BPM</text>
   <text x="340" y="334" text-anchor="end" class="meta">EP 01 &#183; 26.12</text>
 </svg>
