@@ -1,20 +1,22 @@
-name: Feed Lucky Star
+name: Sync Sleeve
 
 on:
   schedule:
-    - cron: "17 */6 * * *"
+    - cron: "31 */6 * * *"
   workflow_dispatch:
   push:
     branches: [main]
     paths:
-      - "pet/generate.py"
-      - ".github/workflows/pet.yml"
+      - "sleeve/build.py"
+      - "sleeve/cover-light.jpg"
+      - "sleeve/cover-dark.jpg"
+      - ".github/workflows/sleeve.yml"
 
 permissions:
   contents: write
 
 jobs:
-  update:
+  sync:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -23,19 +25,19 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Regenerate Lucky Star SVGs
+      - name: Rebuild EP sleeve SVGs
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 pet/generate.py
+        run: python3 sleeve/build.py
 
-      - name: Commit updated SVGs
+      - name: Commit updated sleeves
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add pet/pet-light.svg pet/pet-dark.svg
+          git add sleeve/sleeve-light.svg sleeve/sleeve-dark.svg
           if git diff --cached --quiet; then
             echo "No changes to commit."
             exit 0
           fi
-          git commit -m "feed lucky star"
+          git commit -m "sync sleeve bpm"
           git push
