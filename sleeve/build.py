@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Build minimalist light/dark spinning-vinyl EP sleeve SVGs for s0um1kx.
+"""Build compact landscape-ready spinning-vinyl EP sleeve SVGs for s0um1kx.
 
-Uses Python standard library only. Embeds sleeve/cover-light.jpg and
-sleeve/cover-dark.jpg directly into transparent-background SVGs so the artwork
-always renders reliably on GitHub with no extra network requests.
+Designed to sit cleanly on the left side of GitHub's profile README beside a
+borderless tracklist. Includes built-in transparent right gutter so adjacent
+Markdown text never hugs the spinning vinyl edge.
 """
 
 from __future__ import annotations
@@ -189,7 +189,7 @@ def _fetch_html(username: str) -> list[tuple[dt.date, int]]:
 def gather_pulse(username: str, offline: bool) -> Pulse:
     today = dt.datetime.now(dt.timezone.utc).date()
     if offline:
-        return Pulse(week_commits=89, pushed_today=True, yymm=today.strftime("%y.%m"), source="offline")
+        return Pulse(week_commits=91, pushed_today=True, yymm=today.strftime("%y.%m"), source="offline")
 
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
     if token:
@@ -201,13 +201,13 @@ def gather_pulse(username: str, offline: bool) -> Pulse:
     try:
         return _from_days(_fetch_html(username), "html")
     except (urllib.error.URLError, ValueError):
-        return Pulse(week_commits=89, pushed_today=True, yymm=today.strftime("%y.%m"), source="fallback")
+        return Pulse(week_commits=91, pushed_today=True, yymm=today.strftime("%y.%m"), source="fallback")
 
 
 def _grooves(cx: float, cy: float, color: str) -> str:
-    radii = [138, 128, 118, 108, 98, 88, 78, 68, 58]
+    radii = [99, 91, 83, 75, 67, 59, 51, 43]
     return "\n      ".join(
-        f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="{color}" stroke-width="1" opacity="0.72"/>'
+        f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="{color}" stroke-width="0.9" opacity="0.72"/>'
         for r in radii
     )
 
@@ -220,18 +220,20 @@ def render_svg(theme_name: str, cover_path: pathlib.Path, pulse: Pulse) -> str:
     aria = html.escape(
         f"s0um1kx Lucky Star {CATALOG} vinyl sleeve — {pulse.week_commits} commits this week"
     )
-    disc_cx, disc_cy = 344, 180
+    # Sleeve occupies x=12..234 (222x238), disc peaks out cleanly to x=364,
+    # leaving transparent right gutter x=364..404 so adjacent text breathes.
+    disc_cx, disc_cy = 260, 129
 
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 360" width="540" height="360" role="img" aria-label="{aria}">
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 404 260" width="404" height="260" role="img" aria-label="{aria}">
   <defs>
     <filter id="sleeve-shadow-{theme_name}" x="-18%" y="-14%" width="140%" height="140%">
-      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="{t["shadow"]}" flood-opacity="{t["shadow_op"]}"/>
+      <feDropShadow dx="0" dy="6" stdDeviation="7" flood-color="{t["shadow"]}" flood-opacity="{t["shadow_op"]}"/>
     </filter>
     <filter id="disc-shadow-{theme_name}" x="-20%" y="-20%" width="140%" height="140%">
-      <feDropShadow dx="2" dy="8" stdDeviation="10" flood-color="{t["shadow"]}" flood-opacity="{t["shadow_op"]}"/>
+      <feDropShadow dx="2" dy="5" stdDeviation="6" flood-color="{t["shadow"]}" flood-opacity="{t["shadow_op"]}"/>
     </filter>
     <clipPath id="art-clip-{theme_name}">
-      <rect x="64" y="42" width="276" height="276" rx="4"/>
+      <rect x="24" y="29" width="198" height="198" rx="3.5"/>
     </clipPath>
     <radialGradient id="vinyl-grad-{theme_name}" cx="45%" cy="42%" r="60%">
       <stop offset="0%" stop-color="#273147"/>
@@ -240,30 +242,24 @@ def render_svg(theme_name: str, cover_path: pathlib.Path, pulse: Pulse) -> str:
     </radialGradient>
     <linearGradient id="sheen-{theme_name}" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0%" stop-color="{t["disc_glint"]}" stop-opacity="0"/>
-      <stop offset="44%" stop-color="{t["disc_glint"]}" stop-opacity="0.14"/>
+      <stop offset="44%" stop-color="{t["disc_glint"]}" stop-opacity="0.16"/>
       <stop offset="50%" stop-color="{t["disc_glint"]}" stop-opacity="0.03"/>
-      <stop offset="56%" stop-color="{t["disc_glint"]}" stop-opacity="0.12"/>
+      <stop offset="56%" stop-color="{t["disc_glint"]}" stop-opacity="0.13"/>
       <stop offset="100%" stop-color="{t["disc_glint"]}" stop-opacity="0"/>
     </linearGradient>
     <style>
       svg {{ font-family: {FONT_MONO}; }}
       .meta {{
-        font-size: 9px;
+        font-size: 7.5px;
         font-weight: 600;
-        letter-spacing: 0.14em;
+        letter-spacing: 0.13em;
         fill: {t["meta_text"]};
       }}
       .meta-strong {{
-        font-size: 9px;
-        font-weight: 700;
-        letter-spacing: 0.14em;
-        fill: {t["meta_strong"]};
-      }}
-      .label-txt {{
         font-size: 7.5px;
         font-weight: 700;
-        letter-spacing: 0.16em;
-        fill: {t["label_text"]};
+        letter-spacing: 0.13em;
+        fill: {t["meta_strong"]};
       }}
       .disc-spin {{
         transform-box: fill-box;
@@ -287,40 +283,39 @@ def render_svg(theme_name: str, cover_path: pathlib.Path, pulse: Pulse) -> str:
     </style>
   </defs>
 
-  <!-- Slowly spinning vinyl record peeking behind right edge of sleeve -->
+  <!-- Slowly spinning vinyl disc peeking cleanly behind right edge -->
   <g filter="url(#disc-shadow-{theme_name})">
     <g class="disc-spin">
-      <circle cx="{disc_cx}" cy="{disc_cy}" r="146" fill="url(#vinyl-grad-{theme_name})"/>
+      <circle cx="{disc_cx}" cy="{disc_cy}" r="105" fill="url(#vinyl-grad-{theme_name})"/>
       {_grooves(disc_cx, disc_cy, t["disc_ring"])}
-      <circle cx="{disc_cx}" cy="{disc_cy}" r="146" fill="url(#sheen-{theme_name})"/>
-      <circle cx="{disc_cx}" cy="{disc_cy}" r="49" fill="{t["label_bg"]}"/>
-      <circle cx="{disc_cx}" cy="{disc_cy}" r="42" fill="none" stroke="{t["label_ring"]}" stroke-width="0.9" opacity="0.65"/>
-      <circle cx="{disc_cx + 22}" cy="{disc_cy}" r="3.5" fill="{t["label_accent"]}"/>
-      <text x="{disc_cx}" y="{disc_cy - 18}" text-anchor="middle" class="label-txt">SIDE A</text>
-      <text x="{disc_cx}" y="{disc_cy + 25}" text-anchor="middle" class="label-txt">33 RPM</text>
-      <circle cx="{disc_cx}" cy="{disc_cy}" r="5" fill="{t["hole_bg"]}"/>
+      <circle cx="{disc_cx}" cy="{disc_cy}" r="105" fill="url(#sheen-{theme_name})"/>
+      <circle cx="{disc_cx}" cy="{disc_cy}" r="36" fill="{t["label_bg"]}"/>
+      <circle cx="{disc_cx}" cy="{disc_cy}" r="30.5" fill="none" stroke="{t["label_ring"]}" stroke-width="0.9" opacity="0.72"/>
+      <circle cx="{disc_cx + 16}" cy="{disc_cy}" r="3" fill="{t["label_accent"]}"/>
+      <circle cx="{disc_cx - 16}" cy="{disc_cy}" r="1.8" fill="{t["label_ring"]}" opacity="0.8"/>
+      <circle cx="{disc_cx}" cy="{disc_cy}" r="4.2" fill="{t["hole_bg"]}"/>
     </g>
   </g>
 
-  <!-- Square matte paper EP sleeve -->
+  <!-- Matte paper EP sleeve -->
   <g filter="url(#sleeve-shadow-{theme_name})">
-    <rect x="48" y="16" width="308" height="328" rx="6" fill="{t["sleeve_bg"]}" stroke="{t["sleeve_border"]}" stroke-width="1"/>
+    <rect x="12" y="10" width="222" height="238" rx="5.5" fill="{t["sleeve_bg"]}" stroke="{t["sleeve_border"]}" stroke-width="1"/>
   </g>
 
   <!-- Top hairline catalog bar -->
-  <text x="64" y="33" class="meta">SIDE A</text>
-  <text x="340" y="33" text-anchor="end" class="meta-strong">{USERNAME.upper()}</text>
+  <text x="24" y="23" class="meta">SIDE A</text>
+  <text x="222" y="23" text-anchor="end" class="meta-strong">{USERNAME.upper()}</text>
 
-  <!-- Untouched watercolor Lucky Star cover illustration -->
+  <!-- Watercolor Lucky Star cover art -->
   <g clip-path="url(#art-clip-{theme_name})">
-    <image href="data:image/jpeg;base64,{img_b64}" x="64" y="42" width="276" height="276" preserveAspectRatio="xMidYMid slice"/>
+    <image href="data:image/jpeg;base64,{img_b64}" x="24" y="29" width="198" height="198" preserveAspectRatio="xMidYMid slice"/>
   </g>
-  <rect x="64" y="42" width="276" height="276" rx="4" fill="none" stroke="{t["sleeve_border"]}" stroke-width="0.9"/>
+  <rect x="24" y="29" width="198" height="198" rx="3.5" fill="none" stroke="{t["sleeve_border"]}" stroke-width="0.8"/>
 
   <!-- Bottom hairline catalog bar -->
-  <circle class="live-dot" cx="68" cy="331" r="3" fill="{dot_color}"/>
-  <text x="77" y="334" class="meta-strong">{status_label}</text>
-  <text x="340" y="334" text-anchor="end" class="meta">{CATALOG} &#183; {pulse.yymm}</text>
+  <circle class="live-dot" cx="27.5" cy="237.5" r="2.6" fill="{dot_color}"/>
+  <text x="35" y="240" class="meta-strong">{status_label}</text>
+  <text x="222" y="240" text-anchor="end" class="meta">{CATALOG} &#183; {pulse.yymm}</text>
 </svg>
 """
 
