@@ -3,14 +3,14 @@
 
 Reads tracks from the public Spotify playlist embed JSON (no API keys needed),
 rotates tracks every 6 hours, dresses Lucky Star in a matching mood cover
-(starry / sunset / rainy / neon), and color-matches the peeking vinyl label.
+(starry / sunset / rainy / neon), adds subtle mood-specific CSS animations
+clipped inside the cover, and shows live animated equalizer bars.
 """
 
 from __future__ import annotations
 
 import argparse
 import base64
-import datetime as dt
 import html
 import json
 import pathlib
@@ -181,21 +181,218 @@ def _grooves(cx: float, cy: float, color: str) -> str:
     )
 
 
+def _star4(cx: float, cy: float, r: float, fill: str, cls: str) -> str:
+    k = r * 0.16
+    return (
+        f'<path class="{cls}" fill="{fill}" '
+        f'd="M {cx:.1f} {cy - r:.1f} Q {cx + k:.1f} {cy - k:.1f} {cx + r:.1f} {cy:.1f} '
+        f'Q {cx + k:.1f} {cy + k:.1f} {cx:.1f} {cy + r:.1f} '
+        f'Q {cx - k:.1f} {cy + k:.1f} {cx - r:.1f} {cy:.1f} '
+        f'Q {cx - k:.1f} {cy - k:.1f} {cx:.1f} {cy - r:.1f} Z"/>'
+    )
+
+
+def _mood_fx(mood: str, theme_name: str) -> tuple[str, str, str]:
+    """Return (extra_defs, extra_css, overlay_markup) clipped inside the 198x198 cover."""
+    if mood == "starry":
+        col = "#FFE8A3" if theme_name == "dark" else "#F5B82E"
+        col_soft = "#FFFFFF" if theme_name == "dark" else "#3B82F6"
+        defs = (
+            f'<linearGradient id="comet-{theme_name}" x1="0" y1="0" x2="1" y2="0">'
+            f'<stop offset="0%" stop-color="{col}" stop-opacity="0"/>'
+            f'<stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.95"/>'
+            f"</linearGradient>"
+        )
+        css = """
+      .tw1 { transform-box: fill-box; transform-origin: center; animation: tw 2.8s ease-in-out infinite; }
+      .tw2 { transform-box: fill-box; transform-origin: center; animation: tw 3.4s ease-in-out 0.9s infinite; }
+      .tw3 { transform-box: fill-box; transform-origin: center; animation: tw 2.5s ease-in-out 1.6s infinite; }
+      .tw4 { transform-box: fill-box; transform-origin: center; animation: tw 3.9s ease-in-out 0.4s infinite; }
+      @keyframes tw {
+        0%, 100% { opacity: 0.2; transform: scale(0.55); }
+        50% { opacity: 0.95; transform: scale(1.18); }
+      }
+      .comet { animation: cometGlide 8.5s ease-in-out infinite; }
+      @keyframes cometGlide {
+        0%, 58% { opacity: 0; transform: translate(-28px, -12px) rotate(18deg); }
+        64% { opacity: 0.95; }
+        76% { opacity: 0; transform: translate(192px, 56px) rotate(18deg); }
+        100% { opacity: 0; transform: translate(192px, 56px) rotate(18deg); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .tw1, .tw2, .tw3, .tw4, .comet { animation: none !important; }
+        .comet { opacity: 0 !important; }
+      }"""
+        markup = "\n    ".join([
+            _star4(48, 52, 5.2, col, "tw1"),
+            _star4(194, 48, 4.4, col_soft, "tw2"),
+            _star4(66, 108, 3.8, col_soft, "tw3"),
+            _star4(188, 126, 4.8, col, "tw4"),
+            _star4(44, 174, 3.5, col, "tw2"),
+            _star4(154, 44, 3.2, col_soft, "tw3"),
+            f'<g class="comet" transform="translate(24,36)"><rect x="0" y="0" width="38" height="2" rx="1" fill="url(#comet-{theme_name})"/><circle cx="38" cy="1" r="2" fill="#FFFFFF"/></g>',
+        ])
+        return defs, css, markup
+
+    if mood == "sunset":
+        defs = (
+            f'<linearGradient id="sunwash-{theme_name}" x1="0" y1="0" x2="1" y2="1">'
+            '<stop offset="32%" stop-color="#FFF2C6" stop-opacity="0"/>'
+            '<stop offset="48%" stop-color="#FFE4A3" stop-opacity="0.28"/>'
+            '<stop offset="56%" stop-color="#FFFFFF" stop-opacity="0.14"/>'
+            '<stop offset="68%" stop-color="#FFF2C6" stop-opacity="0"/>'
+            "</linearGradient>"
+        )
+        css = """
+      .sun-sweep { animation: sunSweep 8s ease-in-out infinite; }
+      @keyframes sunSweep {
+        0%, 100% { transform: translate(-80px, -40px); opacity: 0.45; }
+        50% { transform: translate(80px, 40px); opacity: 0.9; }
+      }
+      .m1 { animation: mote 5.8s ease-in-out infinite; }
+      .m2 { animation: mote 7.0s ease-in-out 1.4s infinite; }
+      .m3 { animation: mote 6.2s ease-in-out 2.6s infinite; }
+      .m4 { animation: mote 6.8s ease-in-out 0.7s infinite; }
+      .m5 { animation: mote 5.5s ease-in-out 3.3s infinite; }
+      @keyframes mote {
+        0% { transform: translateY(10px); opacity: 0; }
+        30% { opacity: 0.85; }
+        75% { opacity: 0.55; }
+        100% { transform: translateY(-34px); opacity: 0; }
+      }
+      .sh-spark { transform-box: fill-box; transform-origin: center; animation: shSp 3.4s ease-in-out infinite; }
+      @keyframes shSp {
+        0%, 100% { opacity: 0.2; transform: scale(0.6); }
+        50% { opacity: 0.95; transform: scale(1.15); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .sun-sweep, .m1, .m2, .m3, .m4, .m5, .sh-spark { animation: none !important; }
+      }"""
+        markup = "\n    ".join([
+            f'<rect class="sun-sweep" x="-180" y="-180" width="600" height="600" fill="url(#sunwash-{theme_name})"/>',
+            '<circle class="m1" cx="54" cy="148" r="2.2" fill="#FFF7D6"/>',
+            '<circle class="m2" cx="84" cy="76" r="1.7" fill="#FFE6A8"/>',
+            '<circle class="m3" cx="176" cy="92" r="2.4" fill="#FFF7D6"/>',
+            '<circle class="m4" cx="196" cy="154" r="1.8" fill="#FFDFA3"/>',
+            '<circle class="m5" cx="132" cy="64" r="1.6" fill="#FFFFFF"/>',
+            _star4(58, 66, 4.5, "#FFF9E0", "sh-spark"),
+            _star4(184, 58, 3.8, "#FFE6A8", "sh-spark"),
+        ])
+        return defs, css, markup
+
+    if mood == "rainy":
+        defs = ""
+        css = """
+      .rain-a { animation: rainFall 1.9s linear infinite; }
+      .rain-b { animation: rainFall 2.3s linear 0.6s infinite; }
+      .rain-c { animation: rainFall 1.7s linear 1.1s infinite; }
+      .rain-d { animation: rainFall 2.5s linear 0.3s infinite; }
+      @keyframes rainFall {
+        0% { transform: translate(12px, -30px); opacity: 0; }
+        15% { opacity: 0.62; }
+        85% { opacity: 0.45; }
+        100% { transform: translate(-24px, 232px); opacity: 0; }
+      }
+      .rip1 { transform-box: fill-box; transform-origin: center; animation: rip 3.6s ease-out infinite; }
+      .rip2 { transform-box: fill-box; transform-origin: center; animation: rip 4.2s ease-out 1.8s infinite; }
+      @keyframes rip {
+        0% { transform: scale(0.4); opacity: 0.55; }
+        100% { transform: scale(2.1); opacity: 0; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .rain-a, .rain-b, .rain-c, .rain-d, .rip1, .rip2 { animation: none !important; }
+      }"""
+        drops = [
+            (46, 0, 18, "rain-a"),
+            (84, -22, 16, "rain-b"),
+            (118, -10, 14, "rain-c"),
+            (156, -28, 20, "rain-d"),
+            (194, -8, 17, "rain-a"),
+            (64, -46, 15, "rain-d"),
+            (138, -54, 16, "rain-b"),
+            (212, -38, 19, "rain-c"),
+        ]
+        lines = [
+            f'<line class="{cls}" x1="{x}" y1="{y}" x2="{x - 4}" y2="{y + h}" stroke="#DCEBFF" stroke-width="1.2" stroke-linecap="round"/>'
+            for x, y, h, cls in drops
+        ]
+        lines.extend([
+            '<ellipse class="rip1" cx="72" cy="196" rx="9" ry="3" fill="none" stroke="#DCEBFF" stroke-width="0.9"/>',
+            '<ellipse class="rip2" cx="172" cy="192" rx="8" ry="2.6" fill="none" stroke="#DCEBFF" stroke-width="0.9"/>',
+        ])
+        return defs, css, "\n    ".join(lines)
+
+    # neon (3am alt-pop)
+    defs = (
+        f'<linearGradient id="holo-{theme_name}" x1="0" y1="0" x2="1" y2="1">'
+        '<stop offset="34%" stop-color="#6EE7FF" stop-opacity="0"/>'
+        '<stop offset="46%" stop-color="#6EE7FF" stop-opacity="0.20"/>'
+        '<stop offset="54%" stop-color="#FF6BC9" stop-opacity="0.22"/>'
+        '<stop offset="66%" stop-color="#A855F7" stop-opacity="0"/>'
+        "</linearGradient>"
+        f'<filter id="bokeh-{theme_name}" x="-60%" y="-60%" width="220%" height="220%">'
+        '<feGaussianBlur stdDeviation="2.6"/></filter>'
+    )
+    css = """
+      .holo-sweep { animation: holoSweep 7.2s ease-in-out infinite; }
+      @keyframes holoSweep {
+        0%, 100% { transform: translate(-90px, -50px); opacity: 0.35; }
+        50% { transform: translate(90px, 50px); opacity: 0.95; }
+      }
+      .orb1 { transform-box: fill-box; transform-origin: center; animation: orbFloat 4.8s ease-in-out infinite; }
+      .orb2 { transform-box: fill-box; transform-origin: center; animation: orbFloat 5.6s ease-in-out 1.2s infinite; }
+      .orb3 { transform-box: fill-box; transform-origin: center; animation: orbFloat 4.2s ease-in-out 2.1s infinite; }
+      @keyframes orbFloat {
+        0%, 100% { transform: translateY(0px) scale(0.85); opacity: 0.22; }
+        50% { transform: translateY(-10px) scale(1.22); opacity: 0.52; }
+      }
+      .nk1 { transform-box: fill-box; transform-origin: center; animation: nkBlink 1.9s ease-in-out infinite; }
+      .nk2 { transform-box: fill-box; transform-origin: center; animation: nkBlink 2.3s ease-in-out 0.8s infinite; }
+      @keyframes nkBlink {
+        0%, 100% { opacity: 0.15; transform: scale(0.6); }
+        50% { opacity: 1; transform: scale(1.25); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .holo-sweep, .orb1, .orb2, .orb3, .nk1, .nk2 { animation: none !important; }
+      }"""
+    markup = "\n    ".join([
+        f'<rect class="holo-sweep" x="-180" y="-180" width="600" height="600" fill="url(#holo-{theme_name})"/>',
+        f'<circle class="orb1" cx="52" cy="70" r="10" fill="#FF6BC9" filter="url(#bokeh-{theme_name})"/>',
+        f'<circle class="orb2" cx="194" cy="64" r="8" fill="#6EE7FF" filter="url(#bokeh-{theme_name})"/>',
+        f'<circle class="orb3" cx="188" cy="176" r="9" fill="#A855F7" filter="url(#bokeh-{theme_name})"/>',
+        _star4(54, 152, 4.5, "#6EE7FF", "nk1"),
+        _star4(192, 118, 4.2, "#FF8AD6", "nk2"),
+        _star4(78, 48, 3.6, "#FFFFFF", "nk1"),
+    ])
+    return defs, css, markup
+
+
+def _eq_bars(x: float, baseline_y: float, color: str) -> str:
+    return (
+        f'<g fill="{color}">'
+        f'<rect class="eq eq1" x="{x:.1f}" y="{baseline_y - 7:.1f}" width="2" height="7" rx="0.8"/>'
+        f'<rect class="eq eq2" x="{x + 3.2:.1f}" y="{baseline_y - 7:.1f}" width="2" height="7" rx="0.8"/>'
+        f'<rect class="eq eq3" x="{x + 6.4:.1f}" y="{baseline_y - 7:.1f}" width="2" height="7" rx="0.8"/>'
+        f"</g>"
+    )
+
+
 def render_svg(theme_name: str, sel: Selection) -> str:
     t = THEMES[theme_name]
     lbl = MOOD_LABELS[sel.mood]
     cover_path = MOOD_COVERS[sel.mood][theme_name]
     img_b64 = base64.b64encode(cover_path.read_bytes()).decode("ascii")
+    fx_defs, fx_css, fx_markup = _mood_fx(sel.mood, theme_name)
 
-    short_title = html.escape(_truncate(sel.title, 20))
+    short_title = html.escape(_truncate(sel.title, 19))
     counter = f"{sel.index:02d}/{sel.total:02d}"
     aria = html.escape(
         f"s0um1kx Lucky Star EP sleeve ({sel.mood}): {sel.title} by {sel.artist}, track {counter}"
     )
 
-    # Sleeve spans x=12..234 (222x238). Disc sits at cx=198, r=104 so it peeks
-    # subtly 68px past the right edge (x=234..302), leaving 42px clean gutter.
-    disc_cx, disc_cy = 198, 129
+    # Sleeve spans x=12..234, y=12..244 (222x232). Disc sits at cx=198, r=103 so it peeks
+    # subtly 67px past the right edge (x=234..301), leaving 43px clean gutter.
+    disc_cx, disc_cy = 198, 128
 
     return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 344 260" width="344" height="260" role="img" aria-label="{aria}">
   <defs>
@@ -206,7 +403,7 @@ def render_svg(theme_name: str, sel: Selection) -> str:
       <feDropShadow dx="2" dy="5" stdDeviation="6" flood-color="{t["shadow"]}" flood-opacity="{t["shadow_op"]}"/>
     </filter>
     <clipPath id="art-clip-{theme_name}">
-      <rect x="24" y="29" width="198" height="198" rx="3.5"/>
+      <rect x="24" y="24" width="198" height="198" rx="3.5"/>
     </clipPath>
     <radialGradient id="vinyl-grad-{theme_name}" cx="45%" cy="42%" r="60%">
       <stop offset="0%" stop-color="#273147"/>
@@ -220,6 +417,7 @@ def render_svg(theme_name: str, sel: Selection) -> str:
       <stop offset="56%" stop-color="{t["disc_glint"]}" stop-opacity="0.13"/>
       <stop offset="100%" stop-color="{t["disc_glint"]}" stop-opacity="0"/>
     </linearGradient>
+    {fx_defs}
     <style>
       svg {{ font-family: {FONT_MONO}; }}
       .meta {{
@@ -243,15 +441,23 @@ def render_svg(theme_name: str, sel: Selection) -> str:
         from {{ transform: rotate(0deg); }}
         to   {{ transform: rotate(360deg); }}
       }}
-      .live-dot {{
-        animation: pulse 2.6s ease-in-out infinite;
+      .eq {{
+        transform-box: fill-box;
+        transform-origin: center bottom;
       }}
-      @keyframes pulse {{
-        0%, 100% {{ opacity: 1; }}
-        50% {{ opacity: 0.35; }}
+      .eq1 {{ animation: eqBounce 0.9s ease-in-out infinite; }}
+      .eq2 {{ animation: eqBounce 0.72s ease-in-out 0.2s infinite; }}
+      .eq3 {{ animation: eqBounce 1.05s ease-in-out 0.35s infinite; }}
+      @keyframes eqBounce {{
+        0%, 100% {{ transform: scaleY(0.32); }}
+        50% {{ transform: scaleY(1.0); }}
       }}
+      {fx_css}
       @media (prefers-reduced-motion: reduce) {{
-        .disc-spin, .live-dot {{ animation: none !important; }}
+        .disc-spin, .eq1, .eq2, .eq3 {{ animation: none !important; }}
+        .eq1 {{ transform: scaleY(0.55); }}
+        .eq2 {{ transform: scaleY(0.95); }}
+        .eq3 {{ transform: scaleY(0.45); }}
       }}
     </style>
   </defs>
@@ -259,9 +465,9 @@ def render_svg(theme_name: str, sel: Selection) -> str:
   <!-- Subtle spinning vinyl disc tucked deeper under the sleeve -->
   <g filter="url(#disc-shadow-{theme_name})">
     <g class="disc-spin">
-      <circle cx="{disc_cx}" cy="{disc_cy}" r="104" fill="url(#vinyl-grad-{theme_name})"/>
+      <circle cx="{disc_cx}" cy="{disc_cy}" r="103" fill="url(#vinyl-grad-{theme_name})"/>
       {_grooves(disc_cx, disc_cy, t["disc_ring"])}
-      <circle cx="{disc_cx}" cy="{disc_cy}" r="104" fill="url(#sheen-{theme_name})"/>
+      <circle cx="{disc_cx}" cy="{disc_cy}" r="103" fill="url(#sheen-{theme_name})"/>
       <circle cx="{disc_cx}" cy="{disc_cy}" r="36" fill="{lbl["bg"]}"/>
       <circle cx="{disc_cx}" cy="{disc_cy}" r="30.5" fill="none" stroke="{lbl["ring"]}" stroke-width="0.9" opacity="0.72"/>
       <circle cx="{disc_cx + 16}" cy="{disc_cy}" r="3" fill="{lbl["dot"]}"/>
@@ -271,23 +477,20 @@ def render_svg(theme_name: str, sel: Selection) -> str:
 
   <!-- Matte paper EP sleeve -->
   <g filter="url(#sleeve-shadow-{theme_name})">
-    <rect x="12" y="10" width="222" height="238" rx="5.5" fill="{t["sleeve_bg"]}" stroke="{t["sleeve_border"]}" stroke-width="1"/>
+    <rect x="12" y="12" width="222" height="232" rx="5.5" fill="{t["sleeve_bg"]}" stroke="{t["sleeve_border"]}" stroke-width="1"/>
   </g>
 
-  <!-- Top hairline catalog bar -->
-  <text x="24" y="23" class="meta">SIDE A</text>
-  <text x="222" y="23" text-anchor="end" class="meta">{USERNAME.upper()}</text>
-
-  <!-- Mood-matched watercolor Lucky Star cover -->
+  <!-- Mood-matched watercolor Lucky Star cover + live ambient FX -->
   <g clip-path="url(#art-clip-{theme_name})">
-    <image href="data:image/jpeg;base64,{img_b64}" x="24" y="29" width="198" height="198" preserveAspectRatio="xMidYMid slice"/>
+    <image href="data:image/jpeg;base64,{img_b64}" x="24" y="24" width="198" height="198" preserveAspectRatio="xMidYMid slice"/>
+    {fx_markup}
   </g>
-  <rect x="24" y="29" width="198" height="198" rx="3.5" fill="none" stroke="{t["sleeve_border"]}" stroke-width="0.8"/>
+  <rect x="24" y="24" width="198" height="198" rx="3.5" fill="none" stroke="{t["sleeve_border"]}" stroke-width="0.8"/>
 
-  <!-- Bottom hairline track strip -->
-  <circle class="live-dot" cx="27.5" cy="237.5" r="2.5" fill="{lbl["pulse"]}"/>
-  <text x="34.5" y="240" class="meta-strong">&#9834; {short_title}</text>
-  <text x="222" y="240" text-anchor="end" class="meta">{counter}</text>
+  <!-- Bottom hairline track strip with live equalizer bars -->
+  {_eq_bars(24.5, 235.5, lbl["pulse"])}
+  <text x="36.5" y="235" class="meta-strong">&#9834; {short_title}</text>
+  <text x="222" y="235" text-anchor="end" class="meta">{counter}</text>
 </svg>
 """
 
