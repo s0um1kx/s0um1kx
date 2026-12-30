@@ -11,6 +11,6 @@ cs undergrad. i build with llms and lose hours nudging borders by one pixel.
 
 the repo worth clicking right now is [inkari](https://github.com/s0um1kx/INKARI). it turns your own handwriting into a real font file you can install and type with. default sans-serif gets dull fast.
 
-<sub>[try inkari](https://github.com/s0um1kx/INKARI) &nbsp;&middot;&nbsp; [site](https://asksoumik.vercel.app/) &nbsp;&middot;&nbsp; [x](https://x.com/asksoumik) &nbsp;&middot;&nbsp; [linkedin](https://www.linkedin.com/in/asksoumik/) &nbsp;&middot;&nbsp; [youtube](https://youtube.com/@asksoumik)</sub>
+**[try inkari](https://github.com/s0um1kx/INKARI)** &nbsp;&nbsp;&middot;&nbsp;&nbsp; [site](https://asksoumik.vercel.app/) &nbsp;&nbsp;&middot;&nbsp;&nbsp; [x](https://x.com/asksoumik) &nbsp;&nbsp;&middot;&nbsp;&nbsp; [linkedin](https://www.linkedin.com/in/asksoumik/) &nbsp;&nbsp;&middot;&nbsp;&nbsp; [youtube](https://youtube.com/@asksoumik)
 
 <br clear="left"/>
