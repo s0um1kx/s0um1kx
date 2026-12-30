@@ -391,10 +391,10 @@ def render_svg(theme_name: str, sel: Selection) -> str:
     )
 
     # Sleeve spans x=12..234, y=12..244 (222x232). Disc sits at cx=198, r=103 so it peeks
-    # subtly 67px past the right edge (x=234..301), leaving 43px clean gutter.
+    # subtly 67px past the right edge (x=234..301), leaving 15px gutter before GitHub's float padding.
     disc_cx, disc_cy = 198, 128
 
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 344 260" width="344" height="260" role="img" aria-label="{aria}">
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 316 260" width="316" height="260" role="img" aria-label="{aria}">
   <defs>
     <filter id="sleeve-shadow-{theme_name}" x="-18%" y="-14%" width="140%" height="140%">
       <feDropShadow dx="0" dy="6" stdDeviation="7" flood-color="{t["shadow"]}" flood-opacity="{t["shadow_op"]}"/>
@@ -487,7 +487,7 @@ def render_svg(theme_name: str, sel: Selection) -> str:
   </g>
   <rect x="24" y="24" width="198" height="198" rx="3.5" fill="none" stroke="{t["sleeve_border"]}" stroke-width="0.8"/>
 
-  <!-- Bottom hairline track strip with live equalizer bars -->
+  <!-- Bottom track strip with live equalizer bars -->
   {_eq_bars(24.5, 235.5, lbl["pulse"])}
   <text x="36.5" y="235" class="meta-strong">&#9834; {short_title}</text>
   <text x="222" y="235" text-anchor="end" class="meta">{counter}</text>

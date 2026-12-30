@@ -1,9 +1,4 @@
-<a href="https://open.spotify.com/playlist/6seZ9zq4AxOSrE0v6riz3T">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/s0um1kx/s0um1kx/main/sleeve/sleeve-dark.svg">
-    <img align="left" alt="s0um1kx Lucky Star EP sleeve synced to Spotify playlist" src="https://raw.githubusercontent.com/s0um1kx/s0um1kx/main/sleeve/sleeve-light.svg" width="334">
-  </picture>
-</a>
+<a href="https://open.spotify.com/playlist/6seZ9zq4AxOSrE0v6riz3T"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/s0um1kx/s0um1kx/main/sleeve/sleeve-dark.svg"><img align="left" alt="s0um1kx Lucky Star EP sleeve synced to Spotify playlist" src="https://raw.githubusercontent.com/s0um1kx/s0um1kx/main/sleeve/sleeve-light.svg" width="290"></picture></a>
 
 ### soumik
 
