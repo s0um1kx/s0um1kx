@@ -37,8 +37,7 @@ ANNUAL_FESTIVALS: dict[str, tuple[tuple[int, int], ...]] = {
     "christmas": ((12, 24), (12, 25), (12, 26)),
 }
 
-# Variable lunar/panjika festival dates (verified for 2027, West Bengal IST).
-# Add future years here as needed.
+# shortcut: lunar/panjika dates hardcoded for 2027 (IST), add 2028 dates before Feb 2028.
 DATED_FESTIVALS: dict[str, tuple[str, ...]] = {
     "saraswati_puja": ("2027-02-11",),
     "dol_jatra": ("2027-03-21", "2027-03-22"),
@@ -178,7 +177,6 @@ class Selection:
     mood: str
     source: str
     festival: str | None = None
-    year: int = 2027
 
 
 def _detect_festival(today: dt.date) -> str | None:
@@ -267,7 +265,6 @@ def _select_track(
         mood=mood,
         source=source,
         festival=festival,
-        year=today.year,
     )
 
 
@@ -469,7 +466,20 @@ def _mood_fx(mood: str, theme_name: str) -> tuple[str, str, str]:
     return defs, css, markup
 
 
-def _festival_fx(festival: str | None, year: int, theme_name: str) -> tuple[str, str]:
+def _drift_css(dy_from: int, dy_to: int, d1: float = 5.6, d2: float = 6.4, peak: float = 0.78) -> str:
+    return f"""
+      .fm1 {{ animation: fmDrift {d1}s ease-in-out infinite; }}
+      .fm2 {{ animation: fmDrift {d2}s ease-in-out 1.5s infinite; }}
+      @keyframes fmDrift {{
+        0% {{ transform: translateY({dy_from}px); opacity: 0; }}
+        35% {{ opacity: {peak}; }}
+        80% {{ opacity: 0.45; }}
+        100% {{ transform: translateY({dy_to}px); opacity: 0; }}
+      }}
+      @media (prefers-reduced-motion: reduce) {{ .fm1, .fm2 {{ animation: none !important; opacity: 0.7 !important; }} }}"""
+
+
+def _festival_fx(festival: str | None, theme_name: str) -> tuple[str, str]:
     """Return (extra_css, overlay_markup) clipped inside the 198x198 cover."""
     if not festival:
         return "", ""
@@ -500,100 +510,52 @@ def _festival_fx(festival: str | None, year: int, theme_name: str) -> tuple[str,
         return css, markup
 
     if festival == "saraswati_puja":
-        css = """
-      .fm1 { animation: fmDrift 5.4s ease-in-out infinite; }
-      .fm2 { animation: fmDrift 6.2s ease-in-out 1.6s infinite; }
-      @keyframes fmDrift {
-        0% { transform: translateY(6px); opacity: 0; }
-        35% { opacity: 0.78; }
-        80% { opacity: 0.45; }
-        100% { transform: translateY(-20px); opacity: 0; }
-      }
-      @media (prefers-reduced-motion: reduce) { .fm1, .fm2 { animation: none !important; opacity: 0.7 !important; } }"""
         markup = "\n    ".join([
             _star4(58, 72, 3.6, "#F5B82E", "fm1"),
             _star4(188, 82, 3.2, "#F5B82E", "fm2"),
             '<circle class="fm2" cx="46" cy="148" r="1.8" fill="#F2A93B"/>',
             '<circle class="fm1" cx="196" cy="158" r="1.7" fill="#F5B82E"/>',
         ])
-        return css, markup
+        return _drift_css(6, -20, 5.4, 6.2), markup
 
     if festival == "dol_jatra":
-        css = """
-      .fm1 { animation: fmDrift 5.6s ease-in-out infinite; }
-      .fm2 { animation: fmDrift 6.4s ease-in-out 1.3s infinite; }
-      @keyframes fmDrift {
-        0% { transform: translateY(6px); opacity: 0; }
-        35% { opacity: 0.72; }
-        80% { opacity: 0.42; }
-        100% { transform: translateY(-18px); opacity: 0; }
-      }
-      @media (prefers-reduced-motion: reduce) { .fm1, .fm2 { animation: none !important; opacity: 0.65 !important; } }"""
         markup = "\n    ".join([
             '<circle class="fm1" cx="50" cy="84" r="2.2" fill="#FF87B7"/>',
             '<circle class="fm2" cx="194" cy="78" r="2.0" fill="#FFD166"/>',
             '<circle class="fm2" cx="56" cy="156" r="1.9" fill="#6EC6E6"/>',
             '<circle class="fm1" cx="192" cy="154" r="2.1" fill="#C4A1FF"/>',
         ])
-        return css, markup
+        return _drift_css(6, -18, 5.6, 6.4, 0.72), markup
 
     if festival == "poila_boishakh":
-        css = """
-      .fm1 { animation: fmDrift 5.8s ease-in-out infinite; }
-      .fm2 { animation: fmDrift 6.6s ease-in-out 1.5s infinite; }
-      @keyframes fmDrift {
-        0% { transform: translateY(6px); opacity: 0; }
-        35% { opacity: 0.78; }
-        80% { opacity: 0.45; }
-        100% { transform: translateY(-18px); opacity: 0; }
-      }
-      @media (prefers-reduced-motion: reduce) { .fm1, .fm2 { animation: none !important; opacity: 0.7 !important; } }"""
         markup = "\n    ".join([
             _star4(52, 74, 3.2, "#E8922D", "fm1"),
             _star4(194, 70, 3.0, "#D95D4E", "fm2"),
             '<circle class="fm1" cx="196" cy="164" r="1.7" fill="#E8922D"/>',
         ])
-        return css, markup
+        return _drift_css(6, -18, 5.8, 6.6), markup
 
     if festival == "durga_puja":
-        css = """
-      .fm1 { animation: fmDrift 6.0s ease-in-out infinite; }
-      .fm2 { animation: fmDrift 6.8s ease-in-out 1.8s infinite; }
-      @keyframes fmDrift {
-        0% { transform: translateY(-6px); opacity: 0; }
-        35% { opacity: 0.82; }
-        80% { opacity: 0.5; }
-        100% { transform: translateY(18px); opacity: 0; }
-      }
-      @media (prefers-reduced-motion: reduce) { .fm1, .fm2 { animation: none !important; opacity: 0.75 !important; } }"""
         markup = "\n    ".join([
-            '<circle class="fm1" cx="56" cy="68" r="1.8" fill="#FFFFFF"/>',
-            '<circle class="fm2" cx="188" cy="76" r="1.6" fill="#FFFFFF"/>',
-            _star4(48, 128, 2.8, "#F2A84B", "fm2"),
-            _star4(198, 120, 2.6, "#FFFFFF", "fm1"),
+            '<circle class="fm1" cx="56" cy="68" r="1.9" fill="#8CB4DC"/>',
+            '<circle class="fm2" cx="188" cy="76" r="1.7" fill="#8CB4DC"/>',
+            _star4(48, 128, 3.0, "#EFA24A", "fm2"),
+            _star4(198, 120, 2.8, "#8CB4DC", "fm1"),
         ])
-        return css, markup
+        return _drift_css(-6, 18, 6.0, 6.8, 0.82), markup
 
     if festival == "kali_puja":
         css = """
       .diya-f1 { transform-box: fill-box; transform-origin: center; animation: diyaGlow 1.9s ease-in-out infinite; }
       .diya-f2 { transform-box: fill-box; transform-origin: center; animation: diyaGlow 2.3s ease-in-out 0.6s infinite; }
       .diya-f3 { transform-box: fill-box; transform-origin: center; animation: diyaGlow 1.7s ease-in-out 1.1s infinite; }
-      .fm1 { animation: fmDrift 5.2s ease-in-out infinite; }
-      .fm2 { animation: fmDrift 6.0s ease-in-out 1.5s infinite; }
       @keyframes diyaGlow {
         0%, 100% { opacity: 0.35; transform: scale(0.8); }
         50% { opacity: 0.95; transform: scale(1.22); }
       }
-      @keyframes fmDrift {
-        0% { transform: translateY(6px); opacity: 0; }
-        35% { opacity: 0.88; }
-        80% { opacity: 0.45; }
-        100% { transform: translateY(-24px); opacity: 0; }
-      }
       @media (prefers-reduced-motion: reduce) {
-        .diya-f1, .diya-f2, .diya-f3, .fm1, .fm2 { animation: none !important; opacity: 0.75 !important; }
-      }"""
+        .diya-f1, .diya-f2, .diya-f3 { animation: none !important; opacity: 0.75 !important; }
+      }""" + _drift_css(6, -24, 5.2, 6.0, 0.88)
         markup = "\n    ".join([
             '<circle class="diya-f1" cx="88.4" cy="179.4" r="3.4" fill="#FFE68A"/>',
             '<circle class="diya-f2" cx="123.0" cy="186.4" r="3.6" fill="#FFE68A"/>',
@@ -605,24 +567,24 @@ def _festival_fx(festival: str | None, year: int, theme_name: str) -> tuple[str,
         return css, markup
 
     # christmas
-    snow = "#FFFFFF" if is_dark else "#DCEBFF"
+    flake_style = 'fill="#FFFFFF"' if is_dark else 'fill="#FFFFFF" stroke="#8CB8E8" stroke-width="0.65"'
     css = """
       .snow1 { animation: snowFall 4.8s linear infinite; }
       .snow2 { animation: snowFall 6.2s linear 1.7s infinite; }
       @keyframes snowFall {
         0% { transform: translate(0, -14px); opacity: 0; }
-        18% { opacity: 0.9; }
-        85% { opacity: 0.72; }
+        18% { opacity: 0.92; }
+        85% { opacity: 0.75; }
         100% { transform: translate(-12px, 206px); opacity: 0; }
       }
       @media (prefers-reduced-motion: reduce) { .snow1, .snow2 { animation: none !important; } }"""
     markup = "\n    ".join([
-        f'<circle class="snow1" cx="44" cy="16" r="2.2" fill="{snow}"/>',
-        f'<circle class="snow2" cx="84" cy="10" r="1.8" fill="{snow}"/>',
-        f'<circle class="snow1" cx="152" cy="14" r="1.9" fill="{snow}"/>',
-        f'<circle class="snow2" cx="194" cy="20" r="2.3" fill="{snow}"/>',
-        f'<circle class="snow1" cx="206" cy="4" r="1.7" fill="{snow}"/>',
-        f'<circle class="snow2" cx="62" cy="26" r="1.6" fill="{snow}"/>',
+        f'<circle class="snow1" cx="44" cy="16" r="2.2" {flake_style}/>',
+        f'<circle class="snow2" cx="84" cy="10" r="1.8" {flake_style}/>',
+        f'<circle class="snow1" cx="152" cy="14" r="1.9" {flake_style}/>',
+        f'<circle class="snow2" cx="194" cy="20" r="2.3" {flake_style}/>',
+        f'<circle class="snow1" cx="206" cy="4" r="1.7" {flake_style}/>',
+        f'<circle class="snow2" cx="62" cy="26" r="1.6" {flake_style}/>',
     ])
     return css, markup
 
@@ -652,13 +614,14 @@ def render_svg(theme_name: str, sel: Selection) -> str:
     # Skip mood FX when a festival brings its own cover or Christmas snow runs.
     skip_mood_fx = has_fest_cover or sel.festival == "christmas"
     fx_defs, fx_css, fx_markup = ("", "", "") if skip_mood_fx else _mood_fx(sel.mood, theme_name)
-    fest_css, fest_markup = _festival_fx(sel.festival, sel.year, theme_name)
+    fest_css, fest_markup = _festival_fx(sel.festival, theme_name)
 
     short_title = html.escape(_truncate(sel.title, 19))
     counter = f"{sel.index:02d}/{sel.total:02d}"
+    shown_mood = "starry" if sel.festival == "christmas" else sel.mood
     fest_note = f", festival {sel.festival}" if sel.festival else ""
     aria = html.escape(
-        f"s0um1kx Lucky Star EP sleeve ({sel.mood}{fest_note}): {sel.title} by {sel.artist}, track {counter}"
+        f"s0um1kx Lucky Star EP sleeve ({shown_mood}{fest_note}): {sel.title} by {sel.artist}, track {counter}"
     )
 
     # Sleeve spans x=12..234, y=12..244 (222x232). Disc sits at cx=198, r=103 so it peeks
