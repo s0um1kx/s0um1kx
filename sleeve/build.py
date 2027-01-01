@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import datetime as dt
 import html
 import json
 import pathlib
@@ -28,6 +29,22 @@ OUT_DARK = ROOT / "sleeve-dark.svg"
 USERNAME = "s0um1kx"
 PLAYLIST_ID = "6seZ9zq4AxOSrE0v6riz3T"
 ROTATE_HOURS = 6
+IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
+
+# Fixed annual festivals as (month, day) ranges (inclusive).
+ANNUAL_FESTIVALS: dict[str, tuple[tuple[int, int], ...]] = {
+    "new_year": ((1, 1), (1, 2)),
+    "halloween": ((10, 31),),
+    "christmas": ((12, 24), (12, 25), (12, 26)),
+}
+
+# Variable lunar festival dates (verified for 2027, IST). Add future years here.
+DATED_FESTIVALS: dict[str, tuple[str, ...]] = {
+    "holi": ("2027-03-21", "2027-03-22"),
+    "diwali": ("2027-10-28", "2027-10-29", "2027-10-30"),
+}
+
+FESTIVAL_NAMES = ("new_year", "holi", "diwali", "halloween", "christmas")
 
 # Exact tracks from Spotify playlist #1 used as offline fallback.
 FALLBACK_TRACKS: list[tuple[str, str]] = [
@@ -55,6 +72,17 @@ MOOD_COVERS: dict[str, dict[str, pathlib.Path]] = {
     "sunset": {"light": ROOT / "cover-sunset.jpg", "dark": ROOT / "cover-sunset.jpg"},
     "rainy": {"light": ROOT / "cover-rainy.jpg", "dark": ROOT / "cover-rainy.jpg"},
     "neon": {"light": ROOT / "cover-neon.jpg", "dark": ROOT / "cover-neon.jpg"},
+}
+
+FESTIVAL_COVERS: dict[str, dict[str, pathlib.Path]] = {
+    "new_year": {
+        "light": ROOT / "cover-newyear-light.jpg",
+        "dark": ROOT / "cover-newyear-dark.jpg",
+    },
+}
+
+FESTIVAL_LABELS: dict[str, dict[str, str]] = {
+    "new_year": {"bg": "#D9A93B", "ring": "#FFF1BD", "dot": "#FF80A6", "pulse": "#D9A93B"},
 }
 
 MOOD_LABELS: dict[str, dict[str, str]] = {
@@ -105,6 +133,20 @@ class Selection:
     total: int
     mood: str
     source: str
+    festival: str | None = None
+    year: int = 2027
+
+
+def _detect_festival(today: dt.date) -> str | None:
+    iso = today.isoformat()
+    for name, dates in DATED_FESTIVALS.items():
+        if iso in dates:
+            return name
+    md = (today.month, today.day)
+    for name, days in ANNUAL_FESTIVALS.items():
+        if md in days:
+            return name
+    return None
 
 
 def _fetch_playlist_tracks(playlist_id: str) -> list[tuple[str, str]]:
@@ -140,6 +182,8 @@ def _select_track(
     offline: bool,
     track_override: int | None,
     mood_override: str | None,
+    festival_override: str | None = None,
+    date_override: str | None = None,
 ) -> Selection:
     source = "offline"
     tracks = FALLBACK_TRACKS
@@ -157,6 +201,18 @@ def _select_track(
         slot = int(time.time()) // (ROTATE_HOURS * 3600)
         idx0 = slot % total
 
+    today = (
+        dt.date.fromisoformat(date_override)
+        if date_override
+        else dt.datetime.now(IST).date()
+    )
+    if festival_override == "none":
+        festival = None
+    elif festival_override:
+        festival = festival_override
+    else:
+        festival = _detect_festival(today)
+
     title, artist = tracks[idx0]
     mood = mood_override or _classify_mood(title, artist)
     return Selection(
@@ -166,6 +222,8 @@ def _select_track(
         total=total,
         mood=mood,
         source=source,
+        festival=festival,
+        year=today.year,
     )
 
 
@@ -367,6 +425,123 @@ def _mood_fx(mood: str, theme_name: str) -> tuple[str, str, str]:
     return defs, css, markup
 
 
+def _festival_fx(festival: str | None, year: int, theme_name: str) -> tuple[str, str]:
+    """Return (extra_css, overlay_markup) clipped inside the 198x198 cover."""
+    if not festival:
+        return "", ""
+
+    is_dark = theme_name == "dark"
+    if festival == "new_year":
+        # Subtle animated twinkle right around the painted sparkler tip.
+        sx, sy = (61.6, 73.5) if is_dark else (174.5, 83.4)
+        gold = "#FFF0A6" if is_dark else "#F4B41A"
+        cream = "#FFFFFF" if is_dark else "#FF8FAB"
+        css = """
+      .spk1 { transform-box: fill-box; transform-origin: center; animation: spk 1.5s ease-in-out infinite; }
+      .spk2 { transform-box: fill-box; transform-origin: center; animation: spk 1.9s ease-in-out 0.55s infinite; }
+      .spk3 { transform-box: fill-box; transform-origin: center; animation: spk 1.3s ease-in-out 0.9s infinite; }
+      @keyframes spk {
+        0%, 100% { opacity: 0.25; transform: scale(0.55); }
+        50% { opacity: 1; transform: scale(1.22); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .spk1, .spk2, .spk3 { animation: none !important; opacity: 0.8 !important; }
+      }"""
+        markup = "\n    ".join([
+            _star4(sx, sy, 4.6, cream, "spk1"),
+            _star4(sx - 9, sy - 7, 2.8, gold, "spk2"),
+            _star4(sx + 10, sy - 5, 2.6, gold, "spk3"),
+            f'<circle class="spk2" cx="{sx + 5:.1f}" cy="{sy + 8:.1f}" r="1.3" fill="{gold}"/>',
+        ])
+        return css, markup
+
+    if festival == "holi":
+        colors = ("#FF5FA2", "#FFD147", "#38D3E8", "#7BE382")
+        css = """
+      .puff1 { transform-box: fill-box; transform-origin: center; animation: puffFloat 5.2s ease-in-out infinite; }
+      .puff2 { transform-box: fill-box; transform-origin: center; animation: puffFloat 6.0s ease-in-out 1.4s infinite; }
+      @keyframes puffFloat {
+        0%, 100% { transform: translateY(4px) scale(0.85); opacity: 0.48; }
+        50% { transform: translateY(-10px) scale(1.12); opacity: 0.85; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .puff1, .puff2 { animation: none !important; }
+      }"""
+        markup = "\n    ".join([
+            f'<circle class="puff1" cx="46" cy="76" r="6" fill="{colors[0]}" opacity="0.58"/>',
+            f'<circle class="puff2" cx="196" cy="112" r="5.5" fill="{colors[1]}" opacity="0.62"/>',
+            f'<circle class="puff1" cx="48" cy="158" r="4.5" fill="{colors[2]}" opacity="0.55"/>',
+            f'<circle class="puff2" cx="196" cy="154" r="5" fill="{colors[3]}" opacity="0.55"/>',
+            f'<circle class="puff2" cx="62" cy="112" r="2.6" fill="{colors[1]}"/>',
+            f'<circle class="puff1" cx="182" cy="108" r="2.8" fill="{colors[0]}"/>',
+        ])
+        return css, markup
+
+    if festival == "diwali":
+        gold = "#FFD966" if is_dark else "#E59400"
+        amber = "#FF9E4F" if is_dark else "#E86A17"
+        css = """
+      .diya-s1 { animation: diyaRise 4.8s ease-in-out infinite; }
+      .diya-s2 { animation: diyaRise 5.6s ease-in-out 1.5s infinite; }
+      @keyframes diyaRise {
+        0% { transform: translateY(6px); opacity: 0; }
+        30% { opacity: 0.92; }
+        80% { opacity: 0.55; }
+        100% { transform: translateY(-30px); opacity: 0; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .diya-s1, .diya-s2 { animation: none !important; opacity: 0.85 !important; }
+      }"""
+        markup = "\n    ".join([
+            f'<circle class="diya-s1" cx="44" cy="182" r="2.6" fill="{gold}"/>',
+            f'<circle class="diya-s2" cx="60" cy="152" r="1.9" fill="{amber}"/>',
+            f'<circle class="diya-s1" cx="196" cy="178" r="2.5" fill="{gold}"/>',
+            f'<circle class="diya-s2" cx="182" cy="144" r="1.8" fill="{amber}"/>',
+            _star4(194, 116, 5.8, gold, "diya-s1"),
+            _star4(52, 84, 5.2, amber, "diya-s2"),
+        ])
+        return css, markup
+
+    if festival == "halloween":
+        amber = "#FF943D"
+        violet = "#C084FC" if is_dark else "#8B5CF6"
+        css = """
+      .wisp { animation: wispFloat 5.2s ease-in-out infinite; }
+      @keyframes wispFloat {
+        0%, 100% { transform: translateY(0); opacity: 0.5; }
+        50% { transform: translateY(-8px); opacity: 0.92; }
+      }
+      @media (prefers-reduced-motion: reduce) { .wisp { animation: none !important; } }"""
+        markup = "\n    ".join([
+            f'<circle class="wisp" cx="48" cy="86" r="4.2" fill="{amber}" opacity="0.72"/>',
+            f'<circle class="wisp" cx="194" cy="112" r="3.6" fill="{violet}" opacity="0.72"/>',
+            f'<circle class="wisp" cx="190" cy="156" r="3.0" fill="{amber}" opacity="0.65"/>',
+        ])
+        return css, markup
+
+    # christmas
+    snow = "#FFFFFF" if is_dark else "#DCEBFF"
+    css = """
+      .snow1 { animation: snowFall 4.8s linear infinite; }
+      .snow2 { animation: snowFall 6.2s linear 1.7s infinite; }
+      @keyframes snowFall {
+        0% { transform: translate(0, -14px); opacity: 0; }
+        18% { opacity: 0.9; }
+        85% { opacity: 0.72; }
+        100% { transform: translate(-12px, 206px); opacity: 0; }
+      }
+      @media (prefers-reduced-motion: reduce) { .snow1, .snow2 { animation: none !important; } }"""
+    markup = "\n    ".join([
+        f'<circle class="snow1" cx="44" cy="16" r="2.2" fill="{snow}"/>',
+        f'<circle class="snow2" cx="84" cy="10" r="1.8" fill="{snow}"/>',
+        f'<circle class="snow1" cx="152" cy="14" r="1.9" fill="{snow}"/>',
+        f'<circle class="snow2" cx="194" cy="20" r="2.3" fill="{snow}"/>',
+        f'<circle class="snow1" cx="206" cy="4" r="1.7" fill="{snow}"/>',
+        f'<circle class="snow2" cx="62" cy="26" r="1.6" fill="{snow}"/>',
+    ])
+    return css, markup
+
+
 def _eq_bars(x: float, baseline_y: float, color: str) -> str:
     return (
         f'<g fill="{color}">'
@@ -379,15 +554,23 @@ def _eq_bars(x: float, baseline_y: float, color: str) -> str:
 
 def render_svg(theme_name: str, sel: Selection) -> str:
     t = THEMES[theme_name]
-    lbl = MOOD_LABELS[sel.mood]
-    cover_path = MOOD_COVERS[sel.mood][theme_name]
+    has_fest_cover = bool(sel.festival and sel.festival in FESTIVAL_COVERS)
+    lbl = FESTIVAL_LABELS[sel.festival] if sel.festival in FESTIVAL_LABELS else MOOD_LABELS[sel.mood]
+    cover_path = (
+        FESTIVAL_COVERS[sel.festival][theme_name]
+        if has_fest_cover and sel.festival
+        else MOOD_COVERS[sel.mood][theme_name]
+    )
     img_b64 = base64.b64encode(cover_path.read_bytes()).decode("ascii")
-    fx_defs, fx_css, fx_markup = _mood_fx(sel.mood, theme_name)
+    # Skip mood FX when a festival brings its own painted artwork.
+    fx_defs, fx_css, fx_markup = ("", "", "") if has_fest_cover else _mood_fx(sel.mood, theme_name)
+    fest_css, fest_markup = _festival_fx(sel.festival, sel.year, theme_name)
 
     short_title = html.escape(_truncate(sel.title, 19))
     counter = f"{sel.index:02d}/{sel.total:02d}"
+    fest_note = f", festival {sel.festival}" if sel.festival else ""
     aria = html.escape(
-        f"s0um1kx Lucky Star EP sleeve ({sel.mood}): {sel.title} by {sel.artist}, track {counter}"
+        f"s0um1kx Lucky Star EP sleeve ({sel.mood}{fest_note}): {sel.title} by {sel.artist}, track {counter}"
     )
 
     # Sleeve spans x=12..234, y=12..244 (222x232). Disc sits at cx=198, r=103 so it peeks
@@ -453,6 +636,7 @@ def render_svg(theme_name: str, sel: Selection) -> str:
         50% {{ transform: scaleY(1.0); }}
       }}
       {fx_css}
+      {fest_css}
       @media (prefers-reduced-motion: reduce) {{
         .disc-spin, .eq1, .eq2, .eq3 {{ animation: none !important; }}
         .eq1 {{ transform: scaleY(0.55); }}
@@ -484,6 +668,7 @@ def render_svg(theme_name: str, sel: Selection) -> str:
   <g clip-path="url(#art-clip-{theme_name})">
     <image href="data:image/jpeg;base64,{img_b64}" x="24" y="24" width="198" height="198" preserveAspectRatio="xMidYMid slice"/>
     {fx_markup}
+    {fest_markup}
   </g>
   <rect x="24" y="24" width="198" height="198" rx="3.5" fill="none" stroke="{t["sleeve_border"]}" stroke-width="0.8"/>
 
@@ -500,9 +685,22 @@ def main() -> None:
     parser.add_argument("--offline", action="store_true", help="Use bundled playlist fallback.")
     parser.add_argument("--track", type=int, default=None, help="Force 1-based track index for previews.")
     parser.add_argument("--mood", choices=sorted(MOOD_COVERS), default=None, help="Force mood cover.")
+    parser.add_argument(
+        "--festival",
+        choices=("none", *FESTIVAL_NAMES),
+        default=None,
+        help="Force a festival overlay or disable with 'none'.",
+    )
+    parser.add_argument("--date", default=None, help="Override IST date (YYYY-MM-DD) for festival testing.")
     args = parser.parse_args()
 
-    sel = _select_track(offline=args.offline, track_override=args.track, mood_override=args.mood)
+    sel = _select_track(
+        offline=args.offline,
+        track_override=args.track,
+        mood_override=args.mood,
+        festival_override=args.festival,
+        date_override=args.date,
+    )
     light_svg = render_svg("light", sel)
     dark_svg = render_svg("dark", sel)
     ET.fromstring(light_svg)
@@ -511,7 +709,8 @@ def main() -> None:
     OUT_DARK.write_text(dark_svg, encoding="utf-8")
     print(
         f"Built {OUT_LIGHT.name} ({len(light_svg)} B) and {OUT_DARK.name} ({len(dark_svg)} B) "
-        f"[source={sel.source}, track={sel.index:02d}/{sel.total:02d} '{sel.title}' ({sel.artist}), mood={sel.mood}]"
+        f"[source={sel.source}, track={sel.index:02d}/{sel.total:02d} '{sel.title}' ({sel.artist}), "
+        f"mood={sel.mood}, festival={sel.festival or 'none'}]"
     )
 
 
