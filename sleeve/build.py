@@ -31,20 +31,38 @@ PLAYLIST_ID = "6seZ9zq4AxOSrE0v6riz3T"
 ROTATE_HOURS = 6
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
 
-# Fixed annual festivals as (month, day) ranges (inclusive).
+# Fixed annual festivals as (month, day) pairs (IST).
 ANNUAL_FESTIVALS: dict[str, tuple[tuple[int, int], ...]] = {
     "new_year": ((1, 1), (1, 2)),
-    "halloween": ((10, 31),),
     "christmas": ((12, 24), (12, 25), (12, 26)),
 }
 
-# Variable lunar festival dates (verified for 2027, IST). Add future years here.
+# Variable lunar/panjika festival dates (verified for 2027, West Bengal IST).
+# Add future years here as needed.
 DATED_FESTIVALS: dict[str, tuple[str, ...]] = {
-    "holi": ("2027-03-21", "2027-03-22"),
-    "diwali": ("2027-10-28", "2027-10-29", "2027-10-30"),
+    "saraswati_puja": ("2027-02-11",),
+    "dol_jatra": ("2027-03-21", "2027-03-22"),
+    "poila_boishakh": ("2027-04-15",),
+    "durga_puja": (
+        "2027-10-05",
+        "2027-10-06",
+        "2027-10-07",
+        "2027-10-08",
+        "2027-10-09",
+        "2027-10-10",
+    ),
+    "kali_puja": ("2027-10-28", "2027-10-29"),
 }
 
-FESTIVAL_NAMES = ("new_year", "holi", "diwali", "halloween", "christmas")
+FESTIVAL_NAMES = (
+    "new_year",
+    "saraswati_puja",
+    "dol_jatra",
+    "poila_boishakh",
+    "durga_puja",
+    "kali_puja",
+    "christmas",
+)
 
 # Exact tracks from Spotify playlist #1 used as offline fallback.
 FALLBACK_TRACKS: list[tuple[str, str]] = [
@@ -79,10 +97,36 @@ FESTIVAL_COVERS: dict[str, dict[str, pathlib.Path]] = {
         "light": ROOT / "cover-newyear-light.jpg",
         "dark": ROOT / "cover-newyear-dark.jpg",
     },
+    "saraswati_puja": {
+        "light": ROOT / "cover-saraswati.jpg",
+        "dark": ROOT / "cover-saraswati.jpg",
+    },
+    "dol_jatra": {
+        "light": ROOT / "cover-dol.jpg",
+        "dark": ROOT / "cover-dol.jpg",
+    },
+    "poila_boishakh": {
+        "light": ROOT / "cover-boishakh.jpg",
+        "dark": ROOT / "cover-boishakh.jpg",
+    },
+    "durga_puja": {
+        "light": ROOT / "cover-durga.jpg",
+        "dark": ROOT / "cover-durga.jpg",
+    },
+    "kali_puja": {
+        "light": ROOT / "cover-kali.jpg",
+        "dark": ROOT / "cover-kali.jpg",
+    },
 }
 
 FESTIVAL_LABELS: dict[str, dict[str, str]] = {
     "new_year": {"bg": "#D9A93B", "ring": "#FFF1BD", "dot": "#FF80A6", "pulse": "#D9A93B"},
+    "saraswati_puja": {"bg": "#E3A82B", "ring": "#FFF2B2", "dot": "#FFFFFF", "pulse": "#E3A82B"},
+    "dol_jatra": {"bg": "#E86CA0", "ring": "#FFE0EF", "dot": "#FFE066", "pulse": "#E86CA0"},
+    "poila_boishakh": {"bg": "#C9413B", "ring": "#FFE2C8", "dot": "#FFE066", "pulse": "#C9413B"},
+    "durga_puja": {"bg": "#D13C4B", "ring": "#FFF2E6", "dot": "#FFE38C", "pulse": "#D13C4B"},
+    "kali_puja": {"bg": "#E0912D", "ring": "#FFE5A8", "dot": "#FFF5C4", "pulse": "#E0912D"},
+    "christmas": {"bg": "#C94452", "ring": "#FFE3E6", "dot": "#FFF2B8", "pulse": "#C94452"},
 }
 
 MOOD_LABELS: dict[str, dict[str, str]] = {
@@ -191,7 +235,7 @@ def _select_track(
         try:
             tracks = _fetch_playlist_tracks(PLAYLIST_ID)
             source = "spotify-embed"
-        except (urllib.error.URLError, ValueError, KeyError, json.JSONDecodeError):
+        except (urllib.error.URLError, TimeoutError, ValueError, KeyError, json.JSONDecodeError):
             source = "fallback"
 
     total = len(tracks)
@@ -455,67 +499,108 @@ def _festival_fx(festival: str | None, year: int, theme_name: str) -> tuple[str,
         ])
         return css, markup
 
-    if festival == "holi":
-        colors = ("#FF5FA2", "#FFD147", "#38D3E8", "#7BE382")
+    if festival == "saraswati_puja":
         css = """
-      .puff1 { transform-box: fill-box; transform-origin: center; animation: puffFloat 5.2s ease-in-out infinite; }
-      .puff2 { transform-box: fill-box; transform-origin: center; animation: puffFloat 6.0s ease-in-out 1.4s infinite; }
-      @keyframes puffFloat {
-        0%, 100% { transform: translateY(4px) scale(0.85); opacity: 0.48; }
-        50% { transform: translateY(-10px) scale(1.12); opacity: 0.85; }
-      }
-      @media (prefers-reduced-motion: reduce) {
-        .puff1, .puff2 { animation: none !important; }
-      }"""
-        markup = "\n    ".join([
-            f'<circle class="puff1" cx="46" cy="76" r="6" fill="{colors[0]}" opacity="0.58"/>',
-            f'<circle class="puff2" cx="196" cy="112" r="5.5" fill="{colors[1]}" opacity="0.62"/>',
-            f'<circle class="puff1" cx="48" cy="158" r="4.5" fill="{colors[2]}" opacity="0.55"/>',
-            f'<circle class="puff2" cx="196" cy="154" r="5" fill="{colors[3]}" opacity="0.55"/>',
-            f'<circle class="puff2" cx="62" cy="112" r="2.6" fill="{colors[1]}"/>',
-            f'<circle class="puff1" cx="182" cy="108" r="2.8" fill="{colors[0]}"/>',
-        ])
-        return css, markup
-
-    if festival == "diwali":
-        gold = "#FFD966" if is_dark else "#E59400"
-        amber = "#FF9E4F" if is_dark else "#E86A17"
-        css = """
-      .diya-s1 { animation: diyaRise 4.8s ease-in-out infinite; }
-      .diya-s2 { animation: diyaRise 5.6s ease-in-out 1.5s infinite; }
-      @keyframes diyaRise {
+      .fm1 { animation: fmDrift 5.4s ease-in-out infinite; }
+      .fm2 { animation: fmDrift 6.2s ease-in-out 1.6s infinite; }
+      @keyframes fmDrift {
         0% { transform: translateY(6px); opacity: 0; }
-        30% { opacity: 0.92; }
-        80% { opacity: 0.55; }
-        100% { transform: translateY(-30px); opacity: 0; }
+        35% { opacity: 0.78; }
+        80% { opacity: 0.45; }
+        100% { transform: translateY(-20px); opacity: 0; }
       }
-      @media (prefers-reduced-motion: reduce) {
-        .diya-s1, .diya-s2 { animation: none !important; opacity: 0.85 !important; }
-      }"""
+      @media (prefers-reduced-motion: reduce) { .fm1, .fm2 { animation: none !important; opacity: 0.7 !important; } }"""
         markup = "\n    ".join([
-            f'<circle class="diya-s1" cx="44" cy="182" r="2.6" fill="{gold}"/>',
-            f'<circle class="diya-s2" cx="60" cy="152" r="1.9" fill="{amber}"/>',
-            f'<circle class="diya-s1" cx="196" cy="178" r="2.5" fill="{gold}"/>',
-            f'<circle class="diya-s2" cx="182" cy="144" r="1.8" fill="{amber}"/>',
-            _star4(194, 116, 5.8, gold, "diya-s1"),
-            _star4(52, 84, 5.2, amber, "diya-s2"),
+            _star4(58, 72, 3.6, "#F5B82E", "fm1"),
+            _star4(188, 82, 3.2, "#F5B82E", "fm2"),
+            '<circle class="fm2" cx="46" cy="148" r="1.8" fill="#F2A93B"/>',
+            '<circle class="fm1" cx="196" cy="158" r="1.7" fill="#F5B82E"/>',
         ])
         return css, markup
 
-    if festival == "halloween":
-        amber = "#FF943D"
-        violet = "#C084FC" if is_dark else "#8B5CF6"
+    if festival == "dol_jatra":
         css = """
-      .wisp { animation: wispFloat 5.2s ease-in-out infinite; }
-      @keyframes wispFloat {
-        0%, 100% { transform: translateY(0); opacity: 0.5; }
-        50% { transform: translateY(-8px); opacity: 0.92; }
+      .fm1 { animation: fmDrift 5.6s ease-in-out infinite; }
+      .fm2 { animation: fmDrift 6.4s ease-in-out 1.3s infinite; }
+      @keyframes fmDrift {
+        0% { transform: translateY(6px); opacity: 0; }
+        35% { opacity: 0.72; }
+        80% { opacity: 0.42; }
+        100% { transform: translateY(-18px); opacity: 0; }
       }
-      @media (prefers-reduced-motion: reduce) { .wisp { animation: none !important; } }"""
+      @media (prefers-reduced-motion: reduce) { .fm1, .fm2 { animation: none !important; opacity: 0.65 !important; } }"""
         markup = "\n    ".join([
-            f'<circle class="wisp" cx="48" cy="86" r="4.2" fill="{amber}" opacity="0.72"/>',
-            f'<circle class="wisp" cx="194" cy="112" r="3.6" fill="{violet}" opacity="0.72"/>',
-            f'<circle class="wisp" cx="190" cy="156" r="3.0" fill="{amber}" opacity="0.65"/>',
+            '<circle class="fm1" cx="50" cy="84" r="2.2" fill="#FF87B7"/>',
+            '<circle class="fm2" cx="194" cy="78" r="2.0" fill="#FFD166"/>',
+            '<circle class="fm2" cx="56" cy="156" r="1.9" fill="#6EC6E6"/>',
+            '<circle class="fm1" cx="192" cy="154" r="2.1" fill="#C4A1FF"/>',
+        ])
+        return css, markup
+
+    if festival == "poila_boishakh":
+        css = """
+      .fm1 { animation: fmDrift 5.8s ease-in-out infinite; }
+      .fm2 { animation: fmDrift 6.6s ease-in-out 1.5s infinite; }
+      @keyframes fmDrift {
+        0% { transform: translateY(6px); opacity: 0; }
+        35% { opacity: 0.78; }
+        80% { opacity: 0.45; }
+        100% { transform: translateY(-18px); opacity: 0; }
+      }
+      @media (prefers-reduced-motion: reduce) { .fm1, .fm2 { animation: none !important; opacity: 0.7 !important; } }"""
+        markup = "\n    ".join([
+            _star4(52, 74, 3.2, "#E8922D", "fm1"),
+            _star4(194, 70, 3.0, "#D95D4E", "fm2"),
+            '<circle class="fm1" cx="196" cy="164" r="1.7" fill="#E8922D"/>',
+        ])
+        return css, markup
+
+    if festival == "durga_puja":
+        css = """
+      .fm1 { animation: fmDrift 6.0s ease-in-out infinite; }
+      .fm2 { animation: fmDrift 6.8s ease-in-out 1.8s infinite; }
+      @keyframes fmDrift {
+        0% { transform: translateY(-6px); opacity: 0; }
+        35% { opacity: 0.82; }
+        80% { opacity: 0.5; }
+        100% { transform: translateY(18px); opacity: 0; }
+      }
+      @media (prefers-reduced-motion: reduce) { .fm1, .fm2 { animation: none !important; opacity: 0.75 !important; } }"""
+        markup = "\n    ".join([
+            '<circle class="fm1" cx="56" cy="68" r="1.8" fill="#FFFFFF"/>',
+            '<circle class="fm2" cx="188" cy="76" r="1.6" fill="#FFFFFF"/>',
+            _star4(48, 128, 2.8, "#F2A84B", "fm2"),
+            _star4(198, 120, 2.6, "#FFFFFF", "fm1"),
+        ])
+        return css, markup
+
+    if festival == "kali_puja":
+        css = """
+      .diya-f1 { transform-box: fill-box; transform-origin: center; animation: diyaGlow 1.9s ease-in-out infinite; }
+      .diya-f2 { transform-box: fill-box; transform-origin: center; animation: diyaGlow 2.3s ease-in-out 0.6s infinite; }
+      .diya-f3 { transform-box: fill-box; transform-origin: center; animation: diyaGlow 1.7s ease-in-out 1.1s infinite; }
+      .fm1 { animation: fmDrift 5.2s ease-in-out infinite; }
+      .fm2 { animation: fmDrift 6.0s ease-in-out 1.5s infinite; }
+      @keyframes diyaGlow {
+        0%, 100% { opacity: 0.35; transform: scale(0.8); }
+        50% { opacity: 0.95; transform: scale(1.22); }
+      }
+      @keyframes fmDrift {
+        0% { transform: translateY(6px); opacity: 0; }
+        35% { opacity: 0.88; }
+        80% { opacity: 0.45; }
+        100% { transform: translateY(-24px); opacity: 0; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .diya-f1, .diya-f2, .diya-f3, .fm1, .fm2 { animation: none !important; opacity: 0.75 !important; }
+      }"""
+        markup = "\n    ".join([
+            '<circle class="diya-f1" cx="88.4" cy="179.4" r="3.4" fill="#FFE68A"/>',
+            '<circle class="diya-f2" cx="123.0" cy="186.4" r="3.6" fill="#FFE68A"/>',
+            '<circle class="diya-f3" cx="157.7" cy="179.4" r="3.4" fill="#FFE68A"/>',
+            '<circle class="fm1" cx="56" cy="96" r="1.8" fill="#FFD978"/>',
+            '<circle class="fm2" cx="188" cy="88" r="1.6" fill="#FFBE6B"/>',
+            _star4(176, 60, 3.0, "#FFE8A3", "fm1"),
         ])
         return css, markup
 
@@ -556,14 +641,17 @@ def render_svg(theme_name: str, sel: Selection) -> str:
     t = THEMES[theme_name]
     has_fest_cover = bool(sel.festival and sel.festival in FESTIVAL_COVERS)
     lbl = FESTIVAL_LABELS[sel.festival] if sel.festival in FESTIVAL_LABELS else MOOD_LABELS[sel.mood]
-    cover_path = (
-        FESTIVAL_COVERS[sel.festival][theme_name]
-        if has_fest_cover and sel.festival
-        else MOOD_COVERS[sel.mood][theme_name]
-    )
+    if has_fest_cover and sel.festival:
+        cover_path = FESTIVAL_COVERS[sel.festival][theme_name]
+    elif sel.festival == "christmas":
+        # Keep snowy blue sky on Christmas until a dedicated painted cover is added.
+        cover_path = MOOD_COVERS["starry"][theme_name]
+    else:
+        cover_path = MOOD_COVERS[sel.mood][theme_name]
     img_b64 = base64.b64encode(cover_path.read_bytes()).decode("ascii")
-    # Skip mood FX when a festival brings its own painted artwork.
-    fx_defs, fx_css, fx_markup = ("", "", "") if has_fest_cover else _mood_fx(sel.mood, theme_name)
+    # Skip mood FX when a festival brings its own cover or Christmas snow runs.
+    skip_mood_fx = has_fest_cover or sel.festival == "christmas"
+    fx_defs, fx_css, fx_markup = ("", "", "") if skip_mood_fx else _mood_fx(sel.mood, theme_name)
     fest_css, fest_markup = _festival_fx(sel.festival, sel.year, theme_name)
 
     short_title = html.escape(_truncate(sel.title, 19))
